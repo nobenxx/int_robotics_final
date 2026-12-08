@@ -39,6 +39,7 @@ class ScreenManager:
         self.game_progress = 0.0 #0-1
         self.lives: int
         self.menu = True
+    
         
 
     def fill_game(self, text:str):
@@ -106,6 +107,22 @@ class ScreenManager:
                     self.game_pad.addstr(row, max(0, col), visible_line)
             row_offset += 1
 
+    def write_at_screen(self, text, pos: tuple[int, int]):
+            pos = (int(pos[0]), int(pos[1]))
+            text = str(text)
+            lines = text.split("\n")
+            row_offset = -len(lines) // 2
+            for line in lines:
+                row = pos[0] + row_offset
+                col = pos[1] - len(line) // 2
+                if 0 <= row < self.height:
+                    visible_start = max(0, -col)
+                    visible_end = min(len(line), self.width - 1 - col)
+                    visible_line = line[visible_start:visible_end]
+                    if visible_line:
+                        self.stdscr.addstr(row, max(0, col), visible_line)
+                row_offset += 1
+
     def write_bottom_left(self, text, reverse: bool):
         text = str(text)
         lines = text.split("\n")
@@ -116,6 +133,17 @@ class ScreenManager:
             if line and row > 0:
                 self.game_pad.addstr(row, 0, line)
             row -= 1
+
+    def write_bottom_left_screen(self, text, reverse: bool):
+            text = str(text)
+            lines = text.split("\n")
+            if(reverse):
+                lines.reverse()
+            row = self.height - 3
+            for line in lines:
+                if line and row > 0:
+                    self.stdscr.addstr(row, 0, line)
+                row -= 1
 
     def begin_action(self, action: ScreenAction, duration: float, callback: Callable = None):
         self.elapsed = 0

@@ -32,7 +32,8 @@ class GameEngine:
         self.screen = final_screen_manager.ScreenManager(stdscr)
         self.duration_multiplier = 1
         self.difficulty = 1
-        self.lives = 3
+        self.lives = 4
+        self.base_lives = 4
         self.screen.lives = self.lives
         self.streak = 0
         self.interface = interface
@@ -40,8 +41,30 @@ class GameEngine:
         self.total_elapsed = 0
         self.microgame: games.Microgame
         self.microgame = None
+        self.mode = "STANDARD"
+
+        self.base_duration_multiplier = 1
+        self.base_difficulty = 1
+        self.max_difficulty = 3
+
+        self.menu_selection = 0
+        self.menu_options = [
+            ("Standard Game", "An arcade classic"),
+            ("Speedy Game", "Half the time\nDifficulty stays at 1"),
+            ("Marathon", "Longer games\nHigher max difficulty\nOne life")
+        ]
+
+    def menu_lines(self) -> str:
+        output = "SELECT A GAME MODE, THEN PRESS ENTER\n\n"
+        for i in range(len(self.menu_options)):
+            name, desc = self.menu_options[i][0], self.menu_options[i][1]
+            output += f"{i+1}. {"●" if self.menu_selection == i else "○"} {name}\n"
+        return output
 
     def begin(self):
+         self.duration_multiplier = self.base_duration_multiplier
+         self.difficulty = self.base_difficulty
+         self.lives = self.base_lives
          self.action = EngineAction.BEGIN
 
     def update(self, dt: float):
@@ -51,6 +74,8 @@ class GameEngine:
             self.screen.set_background(rotate_string("+     ", int(self.total_elapsed * 10)))
             self.screen.update(dt)
             self.screen.write_to_screen()
+            self.screen.write_bottom_left_screen(self.menu_lines(), True)
+            self.screen.write_at_screen(f"WELCOME TO ROBOWARE\n\n{self.menu_options[self.menu_selection][0]}\n\n{self.menu_options[self.menu_selection][1]}", (self.screen.height // 2, self.screen.width // 2))
         else:
             if(self.action == EngineAction.BEGIN):
                         self.begin_random_game()
@@ -75,30 +100,60 @@ class GameEngine:
                     self.lose_jingle()
                     self.lives -= 1
                     self.streak = 0
-                    self.difficulty = 1
-                    self.duration_multiplier = 1
+                    self.difficulty = self.base_difficulty
+                    self.duration_multiplier = self.base_duration_multiplier
+            if(self.lives == 0):
+                self.menu = True
+                self.screen.menu = True
 
     def process_keystroke(self, k: str):
         if self.microgame is not None:
             self.microgame.process_keystroke(k)
         if(self.menu):
-            if(k == "1"):
-                self.menu = False
+            if(k == "1" or k == "2" or k == "3"):
+                self.menu_selection = int(k) - 1
+                match(int(k)):
+                    case(1):
+                        self.mode = "STANDARD"
+                        self.base_lives = 4
+                        self.base_difficulty = 1
+                        self.max_difficulty = 3
+                        self.base_duration_multiplier = 1
+                    case(2):
+                        self.mode = "SPEEDY"
+                        self.base_lives = 4
+                        self.base_difficulty = 1
+                        self.max_difficulty = 1
+                        self.base_duration_multiplier = 0.5
+                    case(3):
+                        self.mode = "MARATHON"
+                        self.base_lives = 1
+                        self.base_difficulty = 2
+                        self.max_difficulty = 6
+                        self.base_duration_multiplier = 3
+                
+            if(k in (curses.KEY_ENTER, "\n", "\r", 10, 13)):
+                self.menu=False
                 self.screen.menu = False
                 self.begin()
 
 
     def start_next(self):
+        if(self.menu):
+            return
         if(self.streak % 5 == 2):
             self.screen.set_background("SPEED UP! ")
             self.duration_multiplier *= 0.9
             self.speed_up_jingle()
-        elif(self.streak % 5 == 4 and self.difficulty < 3):
+        elif(self.streak % 5 == 4 and self.difficulty < self.max_difficulty):
             self.screen.set_background("DIFFICULTY UP! ")
-            self.difficulty = min(3, self.difficulty + 1)
+            self.difficulty += 1
             self.difficulty_jingle()
         else:
             pass
+        if(self.streak % 10 == 8 and self.lives < self.base_lives):
+            self.screen.set_background("1 UP! ")
+            self.lives += 1
         self.begin_random_game()
         pass
 
