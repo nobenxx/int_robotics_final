@@ -1,6 +1,7 @@
 import curses, time, math
 from curses.textpad import rectangle
 from enum import Enum
+from collections.abc import Callable
 
 class ScreenAction(Enum):
     OPEN = 0
@@ -31,16 +32,22 @@ class ScreenManager:
         self.sequence: list[ScreenAction] = None
         self.sequence_index = 0
 
-        self.callback: function = None
+        self.background = " "
+
+        self.callback: Callable = None
+
+        self.game_progress = 0.0 #0-1
+        self.lives: int
+        self.menu = True
         
 
     def fill_game(self, text:str):
-        self.game_pad.clear()
+        self.game_pad.erase()
         for i in range(self.width * self.height - 1):
             self.game_pad.addch(text[i % len(text)])
 
     def fill_background(self, text:str):
-        self.stdscr.clear()
+        self.stdscr.erase()
         for i in range(self.width * self.height - 1):
             self.stdscr.addch(text[i % len(text)])
 
@@ -81,24 +88,42 @@ class ScreenManager:
         self.game_left = int(lerp(self.width, self.end_spot, self.elapsed))
 
     def write_center(self, text):
+        self.write_at(text, (self.height // 2, self.width // 2))
+
+    def write_at(self, text, pos: tuple[int, int]):
+        pos = (int(pos[0]), int(pos[1]))
         text = str(text)
         lines = text.split("\n")
         row_offset = -len(lines) // 2
         for line in lines:
-            row = max(0, min(self.height // 2 + row_offset, self.height - 2))
-            col = max(0, (self.width - len(line)) // 2)
-            line = line[:max(0, self.width - 1)]
-            if line:
-                self.game_pad.addstr(row, col, line)
+            row = pos[0] + row_offset
+            col = pos[1] - len(line) // 2
+            if 0 <= row < self.height:
+                visible_start = max(0, -col)
+                visible_end = min(len(line), self.width - 1 - col)
+                visible_line = line[visible_start:visible_end]
+                if visible_line:
+                    self.game_pad.addstr(row, max(0, col), visible_line)
             row_offset += 1
 
-    def begin_action(self, action: ScreenAction, duration: float, callback: function = None):
+    def write_bottom_left(self, text, reverse: bool):
+        text = str(text)
+        lines = text.split("\n")
+        if(reverse):
+            lines.reverse()
+        row = self.game_height - 3
+        for line in lines:
+            if line and row > 0:
+                self.game_pad.addstr(row, 0, line)
+            row -= 1
+
+    def begin_action(self, action: ScreenAction, duration: float, callback: Callable = None):
         self.elapsed = 0
         self.action_duration = duration
         self.action = action
         self.callback = callback
 
-    def begin_sequence(self, sequence: list[ScreenAction], duration: float, callback: function = None):
+    def begin_sequence(self, sequence: list[ScreenAction], duration: float, callback: Callable = None):
         self.sequence = sequence
         self.sequence_index = 0
         self.call_action(sequence[self.sequence_index], duration)
@@ -125,6 +150,9 @@ class ScreenManager:
             else:
                 self.sequence = None
 
+    def set_background(self, background: str):
+        self.background = background
+
     def update(self, dt: float):
         self.elapsed = min(self.elapsed + (dt / self.action_duration), 1)
         if(self.sequence != None):
@@ -144,23 +172,30 @@ class ScreenManager:
             case(ScreenAction.SWIPE):
                 self.iterate_swipe()
 
-        self.write_to_screen()
+        self.game_pad.erase()
 
     def write_to_screen(self):
-        self.stdscr.clear()
+        self.stdscr.erase()
+
+        self.fill_background(self.background)
 
         top = max(0, min(self.game_top, self.height - 1))
         left = max(0, min(self.game_left, self.width - 3))
         bottom = max(top + 2, min(self.game_top + self.game_height, self.height - 2))
-        right = max(left + 2, min(self.game_left + self.game_width, self.width - 3))
+        right = max(left + 2, min(self.game_left + self.game_width, self.width - 1))
 
-        rectangle(self.stdscr, top, left, bottom, right)
-        self.stdscr.addstr(top, left, self.game_header)
+        if(not self.menu):
+            for i in range(self.width - 1):
+                self.stdscr.addstr(self.height-1, i, "-" if (i < (1-self.game_progress) * self.width) else " ")
+
+            self.stdscr.addstr(0, 0, f"LIVES: {("❤ " * self.lives)}")
+
+            rectangle(self.stdscr, top, left, bottom, right)
+            self.stdscr.addstr(top, left, self.game_header)
         self.stdscr.noutrefresh()
         self.game_pad.noutrefresh(top, left, 
                                 top+1, left+1, 
                                 bottom-1, right-1)
-
         #DEBUG DISPLAY:
         #self.stdscr.addstr(0, 0, f"")
         #self.stdscr.noutrefresh()
@@ -169,5 +204,4 @@ class ScreenManager:
 
 def lerp(a: float, b: float, t: float) -> float:
     return a + (b - a) * t
-
 
